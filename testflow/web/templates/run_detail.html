@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% from "_macros.html" import perf_chart %}
+
+{% block title %}{{ run.suite_name }} · {{ run.id }} · TestFlow{% endblock %}
+{% block eyebrow %}<a class="crumb" href="/runs">执行记录</a><span class="crumb-sep">/</span>{{ run.id }}{% endblock %}
+{% block page_title %}执行详情 · {{ run.suite_name }}{% endblock %}
+{% block page_lead %}
+<p class="lead">运行编号 <code class="inline-code">{{ run.id }}</code> · {{ run.trigger_type|trigger_label }}触发 · 开始于 {% if run.started_at %}{{ run.started_at|localtime }}{% else %}{{ run.created_at|localtime }}{% endif %}</p>
+{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/runs">← 返回记录</a>
+{% if run.report_path %}<a class="btn btn-primary" href="/runs/{{ run.id }}/report" target="_blank" rel="noopener">打开 HTML 报告 ↗</a>{% endif %}
+<button class="btn btn-soft" type="button" data-run-suite="{{ run.suite }}" {% if run.system_id %}data-system-id="{{ run.system_id }}"{% endif %} {% if run.erp_account_id %}data-account-id="{{ run.erp_account_id }}"{% endif %} {% if has_active %}disabled{% endif %}>{{ '运行中…' if has_active else '再次运行' }}</button>
+{% endblock %}
+
+{% block content %}
+<div id="run-config" data-run-id="{{ run.id }}" data-status="{{ run.status }}" hidden></div>
+
+{% if run.status in ('queued', 'running') %}
+<div class="live-banner"><span class="spinner" aria-hidden="true"></span><span>测试正在执行中，页面会自动刷新状态与结果，请稍候…</span></div>
+{% endif %}
+{% if run.error_message %}
+<div class="alert danger"><strong>执行未正常完成</strong><p>{{ run.error_message }}</p></div>
+{% endif %}
+
+<section class="run-hero">
+  <div class="run-hero-main">
+    <div class="run-status-row">
+      <span class="pill big {{ run.status }}" data-live-status>{{ run.status|status_label }}</span>
+      <span class="run-suite-chip">{{ run.suite_name }}</span>
+    </div>
+    <h2 class="run-heading">{{ run.id }}</h2>
+    <dl class="run-meta">
+      <div><dt>触发方式</dt><dd>{{ run.trigger_type|trigger_label }}</dd></div>
+      <div><dt>开始时间</dt><dd>{% if run.started_at %}{{ run.started_at|localtime }}{% else %}—{% endif %}</dd></div>
+      <div><dt>结束时间</dt><dd>{% if run.finished_at %}{{ run.finished_at|localtime }}{% else %}—{% endif %}</dd></div>
+      <div><dt>执行耗时</dt><dd>{{ run.duration_ms|duration if run.duration_ms is not none else '—' }}</dd></div>
+    </dl>
+    {% if run.system_name %}<p class="run-target"><span>被测系统配置</span><strong>{{ run.system_name }}</strong>{% if run.environment %}<small> · {{ run.environment }}</small>{% endif %}</p>{% endif %}
+    {% if run.erp_account_name %}<p class="run-target"><span>测试账号</span><strong>{{ run.erp_account_name }} · {{ run.erp_username }}</strong></p>{% endif %}
+    <p class="run-target"><span>执行时目标系统</span><code>{{ run.target_url or '—（无需被测系统）' }}</code></p>
+    {% if run.status not in ('queued', 'running') and run.suite in ('api', 'ui', 'perf') and run.target_url and run.trigger_type != 'manual' %}
+    <p class="run-note">平台自动启动的临时 TaskFlow 实例已在执行结束后停止，上面的地址仅作记录。</p>
+    {% endif %}
+  </div>
+  <div class="run-hero-side">
+    <div class="summary-grid">
+      <div class="summary-card"><span>用例总数</span><strong data-live-total>{{ run.total }}</strong></div>
+      <div class="summary-card pass"><span>通过</span><strong data-live-passed>{{ run.passed }}</strong></div>
+      <div class="summary-card fail"><span>失败</span><strong data-live-failed>{{ run.failed }}</strong></div>
+      <div class="summary-card error"><span>错误</span><strong data-live-errors>{{ run.errors }}</strong></div>
+      <div class="summary-card skip"><span>跳过</span><strong data-live-skipped>{{ run.skipped }}</strong></div>
+      <div class="summary-card rate"><span>通过率</span><strong data-live-rate>{% if run.pass_rate is not none %}{{ '%.1f'|format(run.pass_rate) }}%{% else %}—{% endif %}</strong></div>
+    </div>
+    {% if run.total %}
+    <div class="result-bar" aria-hidden="true">
+      {% if run.passed %}<span class="seg seg-passed" style="width: {{ '%.3f'|format(run.passed / run.total * 100) }}%"></span>{% endif %}
+      {% if run.failed %}<span class="seg seg-failed" style="width: {{ '%.3f'|format(run.failed / run.total * 100) }}%"></span>{% endif %}
+      {% if run.errors %}<span class="seg seg-errors" style="width: {{ '%.3f'|format(run.errors / run.total * 100) }}%"></span>{% endif %}
+      {% if run.skipped %}<span class="seg seg-skipped" style="width: {{ '%.3f'|format(run.skipped / run.total * 100) }}%"></span>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if is_perf %}
+<section class="section">
+  <div class="section-head">
+    <div><p class="section-kicker">PERFORMANCE</p><h2>性能场景结果</h2></div>
+    <span class="panel-note">共 {{ scenarios|length }} 个场景 · {% if run.passed and scenarios %}全部 SLA 检查项达标{% elif scenarios %}存在未达标检查项{% else %}暂无场景数据{% endif %}</span>
+  </div>
+  {% for sc in scenarios %}
+  {% set cset = charts.get(sc.id) %}
+  {% set m = sc.metrics %}
+  <article class="scenario-card">
+    <header class="scenario-head">
+      <div>
+        <div class="scenario-title-row">
+          <h3>{{ sc.name }}</h3>
+          <span class="pill {{ 'passed' if sc.passed else 'failed' }}">{{ '通过' if sc.passed else '未通过' }}</span>
+          <code class="scenario-id">{{ sc.id }}</code>
+        </div>
+        {% if sc.description %}<p class="scenario-desc">{{ sc.description }}</p>{% endif %}
+      </div>
+    </header>
+    <p class="scenario-meta">并发 {{ sc.concurrency }} · 预热 {{ sc.warmup_seconds }}s · 采样窗口 {{ sc.duration_seconds }}s · 启动于 {{ sc.started_at|localtime('%H:%M:%S') }}</p>
+    {% if sc.error %}<div class="alert danger"><strong>场景执行异常</strong><p>{{ sc.error }}</p></div>{% endif %}
+
+    <div class="metric-grid">
+      <div class="metric"><span>吞吐量</span><strong>{{ '%.1f'|format(m.rps) }}<small> req/s</small></strong></div>
+      <div class="metric"><span>平均延迟</span><strong>{{ '%.1f'|format(m.avg_ms) }}<small> ms</small></strong></div>
+      <div class="metric"><span>P50 延迟</span><strong>{{ '%.1f'|format(m.p50_ms) }}<small> ms</small></strong></div>
+      <div class="metric"><span>P95 延迟</span><strong>{{ '%.1f'|format(m.p95_ms) }}<small> ms</small></strong></div>
+      <div class="metric"><span>P99 延迟</span><strong>{{ '%.1f'|format(m.p99_ms) }}<small> ms</small></strong></div>
+      <div class="metric"><span>错误率</span><strong>{{ '%.2f'|format(m.error_rate_pct) }}<small> %</small></strong></div>
+      <div class="metric"><span>最大延迟</span><strong>{{ '%.1f'|format(m.max_ms) }}<small> ms</small></strong></div>
+      <div class="metric"><span>请求总数</span><strong>{{ m.total_requests }}<small> 次</small></strong></div>
+    </div>
+    <p class="metric-foot">成功 {{ m.success_requests }} 次 · 失败 {{ m.failed_requests }} 次 · 预热期 {{ sc.warmup_seconds }}s 内的请求不纳入统计</p>
+
+    {% if sc.checks %}
+    <ul class="check-list">
+      {% for chk in sc.checks %}
+      <li class="check-item {{ 'ok' if chk.passed else 'bad' }}">
+        <span class="check-mark" aria-hidden="true">{{ '✓' if chk.passed else '✕' }}</span>
+        <span class="check-name">{{ chk.name }}</span>
+        <span class="check-actual">实测 {{ chk.actual }}{% if chk.unit %} {{ chk.unit }}{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if cset %}
+    <div class="chart-grid">
+      {{ perf_chart(cset.rps, '吞吐量 RPS（每秒请求数）', '按秒统计，来自采样窗口内的实际请求') }}
+      {{ perf_chart(cset.p95, 'P95 延迟（ms）', '按秒统计的 95 分位响应时间') }}
+    </div>
+    {% endif %}
+
+    {% if sc.steps %}
+    <h4 class="subhead">请求步骤明细</h4>
+    <div class="table-wrap">
+      <table class="table steps-table">
+        <thead>
+          <tr><th>请求步骤</th><th>请求数</th><th>错误率</th><th>平均</th><th>P50</th><th>P95</th><th>P99</th><th>最大</th></tr>
+        </thead>
+        <tbody>
+          {% for st in sc.steps %}
+          <tr>
+            <td>{{ st.name }}</td>
+            <td class="num">{{ st.total }}</td>
+            <td class="num">{{ '%.2f'|format(st.error_rate_pct) }}%</td>
+            <td class="num">{{ '%.1f'|format(st.avg_ms) }} ms</td>
+            <td class="num">{{ '%.1f'|format(st.p50_ms) }} ms</td>
+            <td class="num">{{ '%.1f'|format(st.p95_ms) }} ms</td>
+            <td class="num">{{ '%.1f'|format(st.p99_ms) }} ms</td>
+            <td class="num">{{ '%.1f'|format(st.max_ms) }} ms</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% if sc.errors %}
+    <details class="error-details">
+      <summary>错误样本 · {{ sc.errors|length }} 类</summary>
+      <ul>
+        {% for err in sc.errors %}<li><span class="error-count">{{ err.count }} 次</span>{{ err.message }}</li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </article>
+  {% else %}
+  <div class="panel empty-block">
+    <strong>暂无可展示的性能场景结果</strong>
+    <p>本次运行尚未产生场景数据。如果是运行中页面，请稍候等待自动刷新。</p>
+  </div>
+  {% endfor %}
+</section>
+{% else %}
+<section class="section">
+  <div class="section-head">
+    <div><p class="section-kicker">TEST CASES</p><h2>用例明细</h2></div>
+    <span class="panel-note">{{ run.total }} 个用例 · 通过 {{ run.passed }} · 未通过 {{ run.failed + run.errors }}{% if run.skipped %} · 跳过 {{ run.skipped }}{% endif %}</span>
+  </div>
+  <div class="panel panel-flush">
+    {% if cases %}
+    <ul class="case-list">
+      {% for c in cases %}
+      <li class="case-item {{ c.status }}">
+        {% if c.message %}
+        <details {% if c.status in ('failed', 'error') %}open{% endif %}>
+          <summary class="case-row">
+            <span class="case-mark" aria-hidden="true"></span>
+            <span class="case-name">{{ c.display_name }}</span>
+            <span class="pill {{ c.status }}">{{ c.status|status_label }}</span>
+            <span class="case-time">{{ '%.0f'|format(c.duration_ms) }} ms</span>
+          </summary>
+          <div class="case-body">
+            {% if c.classname or c.name %}<p class="case-path">{{ c.classname }}<span class="case-sep">›</span>{{ c.name }}</p>{% endif %}
+            <pre class="case-message">{{ c.message }}</pre>
+          </div>
+        </details>
+        {% else %}
+        <div class="case-row">
+          <span class="case-mark" aria-hidden="true"></span>
+          <span class="case-name">{{ c.display_name }}</span>
+          <span class="pill {{ c.status }}">{{ c.status|status_label }}</span>
+          <span class="case-time">{{ '%.0f'|format(c.duration_ms) }} ms</span>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-block">
+      <strong>暂无用例结果</strong>
+      <p>{% if run.status in ('queued', 'running') %}测试尚未执行完成，页面会自动刷新。{% else %}没有解析到用例结果，请查看下方日志定位原因。{% endif %}</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <div><p class="section-kicker">ARTIFACTS & LOGS</p><h2>产物与日志</h2></div>
+    <span class="panel-note">保存于 artifacts/runs/{{ run.id }}/</span>
+  </div>
+  <div class="panel">
+    {% if artifacts %}
+    <ul class="artifact-grid">
+      {% for a in artifacts %}
+      <li>
+        <a class="artifact" href="/runs/{{ run.id }}/artifacts/{{ a.name }}" target="_blank" rel="noopener">
+          <span class="artifact-kind">{{ a.name.rsplit('.', 1)[-1]|upper if '.' in a.name else 'FILE' }}</span>
+          <span class="artifact-body">
+            <span class="artifact-name">{{ a.name }}</span>
+            <span class="artifact-size">{{ a.size|filesize }}</span>
+          </span>
+          <span class="artifact-arrow" aria-hidden="true">↗</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">此次执行尚未生成产物。</p>
+    {% endif %}
+    {% if log_excerpt %}
+    <details class="log-panel" {% if run.status == 'error' %}open{% endif %}>
+      <summary>查看 {{ log_name }}（末尾内容）</summary>
+      <pre class="log-excerpt">{{ log_excerpt }}</pre>
+    </details>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

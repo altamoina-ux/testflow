@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskFlow · 任务管理</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">✓</span>
+      <span>TaskFlow</span>
+    </div>
+    <div class="topbar-meta">示例被测系统 · Task Tracker</div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">TASK WORKSPACE</p>
+        <h1>把要做的事，<span>理清楚。</span></h1>
+        <p class="hero-sub">一个用于 TestFlow 演示的轻量任务管理应用。</p>
+      </div>
+      <button id="open-form" class="btn primary" type="button">＋ 新建任务</button>
+    </section>
+
+    <section class="stats" aria-label="任务统计">
+      <div class="stat-card total"><span>全部任务</span><strong id="stat-total">0</strong></div>
+      <div class="stat-card todo"><span>待办</span><strong id="stat-todo">0</strong></div>
+      <div class="stat-card doing"><span>进行中</span><strong id="stat-doing">0</strong></div>
+      <div class="stat-card done"><span>已完成</span><strong id="stat-done">0</strong></div>
+    </section>
+
+    <section id="form-panel" class="panel form-panel" aria-label="新建任务" hidden>
+      <div class="panel-head">
+        <h2>新建任务</h2>
+        <button id="close-form" class="icon-btn" type="button" aria-label="关闭表单">✕</button>
+      </div>
+      <form id="task-form" novalidate>
+        <label for="title-input">标题 <span class="req">*</span>
+          <input id="title-input" name="title" type="text" maxlength="120" autocomplete="off"
+                 placeholder="例如：补充接口自动化用例">
+        </label>
+        <label for="desc-input">描述
+          <textarea id="desc-input" name="description" rows="2" maxlength="600"
+                    placeholder="补充一些背景或验收标准（选填）"></textarea>
+        </label>
+        <div class="form-row">
+          <label for="priority-select">优先级
+            <select id="priority-select" name="priority">
+              <option value="low">低</option>
+              <option value="medium" selected>中</option>
+              <option value="high">高</option>
+            </select>
+          </label>
+          <label for="due-input">截止日期
+            <input id="due-input" name="due_date" type="date">
+          </label>
+          <label for="tag-input">标签
+            <input id="tag-input" name="tag" type="text" maxlength="20" placeholder="如：质量">
+          </label>
+        </div>
+        <div id="form-error" class="form-error" role="alert" hidden></div>
+        <div class="form-actions">
+          <button type="submit" id="submit-task" class="btn primary">创建任务</button>
+          <button type="button" id="cancel-form" class="btn ghost">取消</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="toolbar" aria-label="筛选与搜索">
+      <div class="tabs" role="group" aria-label="按状态筛选">
+        <button class="tab active" type="button" data-status-filter="all" aria-pressed="true">全部</button>
+        <button class="tab" type="button" data-status-filter="todo" aria-pressed="false">待办</button>
+        <button class="tab" type="button" data-status-filter="doing" aria-pressed="false">进行中</button>
+        <button class="tab" type="button" data-status-filter="done" aria-pressed="false">已完成</button>
+      </div>
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="search-input" type="search" placeholder="搜索标题、描述或标签…" aria-label="搜索任务">
+      </div>
+    </section>
+
+    <div id="list-meta" class="list-meta" aria-live="polite"></div>
+    <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+    <section id="task-list" class="task-list" aria-live="polite" aria-label="任务列表"></section>
+    <div id="empty-state" class="empty-state" hidden></div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
+

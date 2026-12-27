@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}测试套件 · TestFlow{% endblock %}
+{% block eyebrow %}TEST SUITES{% endblock %}
+{% block page_title %}测试套件{% endblock %}
+{% block page_lead %}<p class="lead">选择被测系统后，可运行单元、接口、浏览器 UI 和性能测试。</p>{% endblock %}
+{% block actions %}
+{% set has_entries = suite_entries.values()|select|list|length %}
+<button class="btn btn-primary" type="button" data-run-suite="all" {% if has_active or not has_entries %}disabled{% endif %}>
+  <span class="btn-play" aria-hidden="true">▶</span>{{ '运行中…' if has_active else ('运行已配置套件' if selected_system else '全部运行') }}
+</button>
+{% endblock %}
+
+{% block content %}
+{% if selected_system %}
+<section class="panel section suite-context">
+  <h2>{{ selected_system.name }} <small>· {{ selected_system.environment }}</small></h2>
+  <p><code>{{ selected_system.base_url }}</code></p>
+  {% if not (suite_entries.values()|select|list) %}<p>尚未配置测试入口。<a href="/systems">前往被测系统配置</a></p>{% endif %}
+</section>
+{% endif %}
+<div class="suite-detail-list">
+  {% for suite in builtin_suites %}
+  {% set run = latest.get(suite.key) %}
+  {% set entry = suite_entries[suite.key] %}
+  {% set uses_account = suite.key in ('api', 'ui') %}
+  <section class="suite-detail" id="{{ suite.key }}" style="--suite-accent: {{ suite.accent }};">
+    <div class="suite-detail-main">
+      <div class="suite-detail-head">
+        <span class="suite-index">{{ '%02d'|format(loop.index) }}</span>
+        <div>
+          <p class="suite-code">{{ suite.category|upper }} TESTING</p>
+          <h2>{{ suite.name }}</h2>
+        </div>
+      </div>
+      {% if selected_system %}
+      <p class="suite-desc">{% if entry %}执行 {{ selected_system.name }} 配置的{{ suite.name }}用例。{% else %}此系统尚未配置{{ suite.name }}入口。{% endif %}</p>
+      {% else %}
+      <p class="suite-desc">{{ suite.description }}</p>
+      <ul class="feature-list">
+        {% for bullet in suite.bullets %}<li>{{ bullet }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      <dl class="suite-meta">
+        <div><dt>测试入口</dt><dd>{% if entry %}<code>{{ entry }}</code>{% else %}<a href="/systems">配置测试目录</a>{% endif %}</dd></div>
+        <div><dt>被测系统</dt><dd>{% if selected_system %}{{ selected_system.name }} · {{ selected_system.environment }}{% elif suite.requires_sut %}TaskFlow 示例{% else %}本地代码{% endif %}</dd></div>
+        <div><dt>测试框架</dt><dd>{% if suite.key == 'unit' %}pytest{% elif suite.key == 'api' %}pytest + httpx{% elif suite.key == 'ui' %}pytest + Playwright{% else %}内置异步压测引擎 + YAML{% endif %}</dd></div>
+        {% if uses_account %}
+        <div><dt>本次测试账号</dt><dd>{% if selected_account %}{{ selected_account.name }} · {{ selected_account.username }}{% if not selected_account.password_ready %}（缺少密码）{% endif %}{% else %}未选择{% endif %}</dd></div>
+        {% endif %}
+      </dl>
+    </div>
+    <aside class="suite-detail-side">
+      <div class="latest-box">
+        <p class="box-label">最近一次执行</p>
+        {% if run %}
+        <div class="latest-status">
+          <span class="pill {{ run.status }}">{{ run.status|status_label }}</span>
+          <small>{{ run.created_at|localtime('%m-%d %H:%M') }}</small>
+        </div>
+        <p class="latest-count"><strong>{{ run.passed }}</strong> / {{ run.total }} 通过</p>
+        {% if run.failed or run.errors %}<p class="latest-bad">未通过 {{ run.failed + run.errors }} 个{% if run.skipped %} · 跳过 {{ run.skipped }} 个{% endif %}</p>{% endif %}
+        <p class="latest-meta">{{ run.id }} · {{ run.duration_ms|duration }}</p>
+        {% if uses_account and run.erp_account_name %}<p class="latest-meta">运行账号 {{ run.erp_account_name }}</p>{% endif %}
+        <div class="latest-links">
+          <a href="/runs/{{ run.id }}">查看详情 →</a>
+          {% if run.report_path %}<a href="/runs/{{ run.id }}/report" target="_blank" rel="noopener">HTML 报告 ↗</a>{% endif %}
+        </div>
+        {% else %}
+        <p class="latest-empty">{% if selected_account and uses_account %}此账号暂无执行记录。{% elif selected_system %}此系统暂无执行记录。{% else %}尚未运行。{% endif %}</p>
+        {% endif %}
+      </div>
+      <button class="btn btn-primary btn-block" type="button" data-run-suite="{{ suite.key }}" {% if has_active or not entry %}disabled{% endif %}>{{ '未配置入口' if not entry else ('运行中…' if has_active else '运行' ~ suite.name) }}</button>
+    </aside>
+  </section>
+  {% endfor %}
+</div>
+
+{% if not selected_system %}<section class="panel demo-card">
+  <div class="demo-copy">
+    <p class="section-kicker">SYSTEM UNDER TEST</p>
+    <h2>TaskFlow · 示例被测系统</h2>
+    <p>一个基于 FastAPI + SQLite + 原生 JavaScript 的任务管理应用，是四类内置测试共同的被测对象。它提供任务的新增、编辑状态、完成、删除、搜索、筛选与统计；你可以在左侧栏打开它亲自体验。</p>
+    <p class="demo-note">每次通过平台执行接口 / UI / 性能测试时，都会自动启动一个独立数据库的临时实例并在结束后回收；单次运行之间互不影响。控制台自身额外托管一个常驻示例（端口 {{ demo_url.rsplit(':', 1)[-1] }}）。</p>
+  </div>
+  <div class="demo-actions">
+    <a class="btn btn-ghost" href="{{ demo_url }}" target="_blank" rel="noopener">打开 TaskFlow ↗</a>
+    <span class="env-note"><span class="dot {{ 'online' if demo_ok else 'offline' }}"></span>{{ '控制台示例运行中' if demo_ok else '控制台示例未启动' }}</span>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

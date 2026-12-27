@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import run_table %}
+
+{% block title %}执行记录 · TestFlow{% endblock %}
+{% block eyebrow %}RUN HISTORY · 执行记录{% endblock %}
+{% block page_title %}执行记录{% endblock %}
+{% block page_lead %}<p class="lead">每次运行都保留独立日志、JUnit XML、性能明细与可离线归档的 HTML 报告。</p>{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/runs">刷新</a>
+<button class="btn btn-primary" type="button" data-run-suite="all" {% if has_active %}disabled{% endif %}>
+  <span class="btn-play" aria-hidden="true">▶</span>{{ '全部运行中…' if has_active else '全部运行' }}
+</button>
+{% endblock %}
+
+{% block content %}
+<form class="filter-bar" method="get" action="/runs">
+  <label class="field">
+    <span>测试套件</span>
+    <select name="suite" class="select">
+      <option value="">全部套件</option>
+      {% for key in SUITE_KEYS %}
+      {% set s = SUITES[key] %}
+      <option value="{{ s.key }}" {% if suite == s.key %}selected{% endif %}>{{ s.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="field">
+    <span>执行状态</span>
+    <select name="status" class="select">
+      <option value="">全部状态</option>
+      {% for key, label in [('passed', '通过'), ('failed', '失败'), ('error', '错误'), ('running', '运行中'), ('queued', '排队中')] %}
+      <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="filter-actions">
+    <button class="btn btn-ghost" type="submit">筛选</button>
+    {% if filtered %}<a class="btn btn-text" href="/runs">清除条件</a>{% endif %}
+  </div>
+  <p class="result-count">共 <strong>{{ runs|length }}</strong> 条{% if filtered %}筛选结果{% else %}执行记录{% endif %}{% if not filtered and total_runs > runs|length %}（显示最近 {{ runs|length }} / {{ total_runs }} 条）{% endif %}</p>
+</form>
+
+<div class="panel panel-flush">
+  {{ run_table(runs, '没有符合筛选条件的执行记录。' if filtered else '还没有执行记录。点击右上角「全部运行」开始第一次测试。') }}
+</div>
+{% endblock %}

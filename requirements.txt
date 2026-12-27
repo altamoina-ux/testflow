@@ -1,0 +1,12 @@
+# 已在本项目验证的版本组合（Windows 10/11 + Python 3.10.6）；新电脑按此复现环境
+fastapi==0.162.5
+uvicorn==0.54.0
+httpx==0.29.0
+jinja2==3.1.6
+pydantic==2.14.4
+pytest==9.2.0
+pytest-cov==7.1.0
+playwright==1.66.1
+PyYAML==6.0.5
+# Windows 的 Python 不自带 IANA 时区库；缺少它时 ZoneInfo("Asia/Shanghai") 会失败
+tzdata==2026.6

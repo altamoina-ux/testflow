@@ -1,0 +1,182 @@
+{% from "_macros.html" import perf_chart %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>测试报告 · {{ run.suite_name }} · {{ run.id }}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6f55'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>{{ report_css|safe }}</style>
+</head>
+<body class="report-body">
+<main class="report">
+  <header class="report-top">
+    <div class="report-brand">
+      <span class="report-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
+      </span>
+      <div><strong>TestFlow</strong><small>自动化测试报告</small></div>
+    </div>
+    <div class="report-generated">生成时间：{{ generated_at }}（{{ TIMEZONE }}）</div>
+  </header>
+
+  <section class="report-hero">
+    <div>
+      <p class="report-kicker">{{ run.suite_name }} · RUN REPORT</p>
+      <h1>{{ run.suite_name }}{% if run.status == 'passed' %} · 全部通过{% elif run.status in ('failed', 'error') %} · 存在未通过项{% else %} · 执行中{% endif %}</h1>
+      <p class="report-sub">运行编号 <strong>{{ run.id }}</strong> · {{ run.trigger_type|trigger_label }}触发 · 开始于 {% if run.started_at %}{{ run.started_at|localtime }}{% else %}{{ run.created_at|localtime }}{% endif %}</p>
+    </div>
+    <span class="pill big {{ run.status }}">{{ run.status|status_label }}</span>
+  </section>
+
+  {% if run.error_message %}
+  <div class="alert danger"><strong>执行错误</strong><p>{{ run.error_message }}</p></div>
+  {% endif %}
+
+  <section class="report-stats" aria-label="结果摘要">
+    <div class="report-stat"><span>用例 / 检查项</span><strong>{{ run.total }}</strong></div>
+    <div class="report-stat good"><span>通过</span><strong>{{ run.passed }}</strong></div>
+    <div class="report-stat bad"><span>失败</span><strong>{{ run.failed }}</strong></div>
+    <div class="report-stat bad"><span>错误</span><strong>{{ run.errors }}</strong></div>
+    <div class="report-stat"><span>跳过</span><strong>{{ run.skipped }}</strong></div>
+    <div class="report-stat accent"><span>通过率</span><strong>{% if run.pass_rate is not none %}{{ '%.1f'|format(run.pass_rate) }}%{% else %}—{% endif %}</strong></div>
+    <div class="report-stat"><span>执行耗时</span><strong>{{ run.duration_ms|duration }}</strong></div>
+  </section>
+
+  <section class="report-info">
+    <div><span>开始时间</span><strong>{% if run.started_at %}{{ run.started_at|localtime }}{% else %}—{% endif %}</strong></div>
+    <div><span>结束时间</span><strong>{% if run.finished_at %}{{ run.finished_at|localtime }}{% else %}—{% endif %}</strong></div>
+    <div><span>触发方式</span><strong>{{ run.trigger_type|trigger_label }}</strong></div>
+    {% if run.system_name %}<div><span>被测系统配置</span><strong>{{ run.system_name }}{% if run.environment %} · {{ run.environment }}{% endif %}</strong></div>{% endif %}
+    {% if run.erp_account_name %}<div><span>测试账号</span><strong>{{ run.erp_account_name }} · {{ run.erp_username }}</strong></div>{% endif %}
+    <div class="wide"><span>执行时目标系统</span><strong class="mono">{{ run.target_url or '—（无需被测系统）' }}</strong></div>
+  </section>
+
+  {% if is_perf %}
+  <section class="report-section">
+    <h2><span class="sec-num">01</span>性能场景与 SLA 检查</h2>
+    {% for sc in scenarios %}
+    {% set cset = charts.get(sc.id) %}
+    {% set m = sc.metrics %}
+    <article class="scenario-card">
+      <header class="scenario-head">
+        <div>
+          <div class="scenario-title-row">
+            <h3>{{ sc.name }}</h3>
+            <span class="pill {{ 'passed' if sc.passed else 'failed' }}">{{ '通过' if sc.passed else '未通过' }}</span>
+            <code class="scenario-id">{{ sc.id }}</code>
+          </div>
+          {% if sc.description %}<p class="scenario-desc">{{ sc.description }}</p>{% endif %}
+        </div>
+      </header>
+      <p class="scenario-meta">并发 {{ sc.concurrency }} · 预热 {{ sc.warmup_seconds }}s · 采样窗口 {{ sc.duration_seconds }}s · 启动于 {{ sc.started_at|localtime('%H:%M:%S') }}</p>
+      {% if sc.error %}<div class="alert danger"><strong>场景执行异常</strong><p>{{ sc.error }}</p></div>{% endif %}
+      <div class="metric-grid">
+        <div class="metric"><span>吞吐量</span><strong>{{ '%.1f'|format(m.rps) }}<small> req/s</small></strong></div>
+        <div class="metric"><span>平均延迟</span><strong>{{ '%.1f'|format(m.avg_ms) }}<small> ms</small></strong></div>
+        <div class="metric"><span>P50 延迟</span><strong>{{ '%.1f'|format(m.p50_ms) }}<small> ms</small></strong></div>
+        <div class="metric"><span>P95 延迟</span><strong>{{ '%.1f'|format(m.p95_ms) }}<small> ms</small></strong></div>
+        <div class="metric"><span>P99 延迟</span><strong>{{ '%.1f'|format(m.p99_ms) }}<small> ms</small></strong></div>
+        <div class="metric"><span>错误率</span><strong>{{ '%.2f'|format(m.error_rate_pct) }}<small> %</small></strong></div>
+        <div class="metric"><span>最大延迟</span><strong>{{ '%.1f'|format(m.max_ms) }}<small> ms</small></strong></div>
+        <div class="metric"><span>请求总数</span><strong>{{ m.total_requests }}<small> 次</small></strong></div>
+      </div>
+      <p class="metric-foot">成功 {{ m.success_requests }} 次 · 失败 {{ m.failed_requests }} 次 · 预热期 {{ sc.warmup_seconds }}s 内的请求不纳入统计</p>
+
+      {% if sc.checks %}
+      <ul class="check-list">
+        {% for chk in sc.checks %}
+        <li class="check-item {{ 'ok' if chk.passed else 'bad' }}">
+          <span class="check-mark" aria-hidden="true">{{ '✓' if chk.passed else '✕' }}</span>
+          <span class="check-name">{{ chk.name }}</span>
+          <span class="check-actual">实测 {{ chk.actual }}{% if chk.unit %} {{ chk.unit }}{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if cset %}
+      <div class="chart-grid">
+        {{ perf_chart(cset.rps, '吞吐量 RPS（每秒请求数）', '按秒统计，来自采样窗口内的实际请求') }}
+        {{ perf_chart(cset.p95, 'P95 延迟（ms）', '按秒统计的 95 分位响应时间') }}
+      </div>
+      {% endif %}
+
+      {% if sc.steps %}
+      <h4 class="subhead">请求步骤明细</h4>
+      <div class="table-wrap">
+        <table class="table steps-table">
+          <thead>
+            <tr><th>请求步骤</th><th>请求数</th><th>错误率</th><th>平均</th><th>P50</th><th>P95</th><th>P99</th><th>最大</th></tr>
+          </thead>
+          <tbody>
+            {% for st in sc.steps %}
+            <tr>
+              <td>{{ st.name }}</td>
+              <td class="num">{{ st.total }}</td>
+              <td class="num">{{ '%.2f'|format(st.error_rate_pct) }}%</td>
+              <td class="num">{{ '%.1f'|format(st.avg_ms) }} ms</td>
+              <td class="num">{{ '%.1f'|format(st.p50_ms) }} ms</td>
+              <td class="num">{{ '%.1f'|format(st.p95_ms) }} ms</td>
+              <td class="num">{{ '%.1f'|format(st.p99_ms) }} ms</td>
+              <td class="num">{{ '%.1f'|format(st.max_ms) }} ms</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      {% if sc.errors %}
+      <details class="error-details">
+        <summary>错误样本 · {{ sc.errors|length }} 类</summary>
+        <ul>{% for err in sc.errors %}<li><span class="error-count">{{ err.count }} 次</span>{{ err.message }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% else %}
+  <section class="report-section">
+    <h2><span class="sec-num">01</span>用例明细</h2>
+    <div class="table-wrap">
+      <table class="report-table">
+        <thead><tr><th>状态</th><th>用例</th><th>耗时</th></tr></thead>
+        <tbody>
+          {% for c in cases %}
+          <tr>
+            <td><span class="pill {{ c.status }}">{{ c.status|status_label }}</span></td>
+            <td>
+              <strong>{{ c.display_name }}</strong>
+              <div class="case-path">{{ c.classname }}<span class="case-sep">›</span>{{ c.name }}</div>
+              {% if c.message %}<pre class="case-message">{{ c.message }}</pre>{% endif %}
+            </td>
+            <td class="nowrap">{{ '%.0f'|format(c.duration_ms) }} ms</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3">暂无用例结果</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if artifact_list %}
+  <section class="report-section">
+    <h2><span class="sec-num">02</span>执行产物</h2>
+    <p class="report-artifact-note">以下文件保存在运行目录 <code>artifacts/runs/{{ run.id }}/</code>，可通过控制台的运行详情页下载。</p>
+    <ul class="report-artifacts">
+      {% for a in artifact_list %}
+      <li><code>{{ a.name }}</code><span>{{ a.size|filesize }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <footer class="report-footer">
+    本报告由 TestFlow v{{ APP_VERSION }} 自动生成于 {{ generated_at }}（{{ TIMEZONE }}）· 数据来自本次运行的 JUnit XML 与性能引擎记录
+  </footer>
+</main>
+</body>
+</html>

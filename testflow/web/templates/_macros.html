@@ -1,0 +1,79 @@
+{# 可复用宏：SVG 折线图与执行记录表格。 #}
+{% macro perf_chart(chart, title, subtitle='') %}
+<figure class="chart-card">
+  <figcaption>
+    <span class="chart-title">{{ title }}</span>
+    {% if subtitle %}<small>{{ subtitle }}</small>{% endif %}
+  </figcaption>
+  {% if chart and chart.points %}
+  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ title }}">
+    <g class="chart-grid">
+      {% for tick in chart.y_ticks %}
+      <line x1="{{ chart.left }}" y1="{{ tick.y }}" x2="{{ chart.right }}" y2="{{ tick.y }}"></line>
+      <text x="{{ chart.left - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
+      {% endfor %}
+    </g>
+    <polygon class="chart-area" points="{{ chart.area }}"></polygon>
+    <polyline class="chart-line" points="{{ chart.points }}"></polyline>
+    {% for dot in chart.dots %}
+    <circle class="chart-dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3.2"><title>{{ dot.value }}</title></circle>
+    {% endfor %}
+    {% for label in chart.x_labels %}
+    <text class="chart-x" x="{{ label.x }}" y="{{ label.y }}" text-anchor="{{ 'start' if loop.first else 'end' }}">{{ label.label }}</text>
+    {% endfor %}
+  </svg>
+  {% else %}
+  <p class="chart-empty">暂无时间序列数据</p>
+  {% endif %}
+</figure>
+{% endmacro %}
+
+{% macro run_table(runs, empty_text='还没有执行记录') %}
+<div class="table-wrap">
+  <table class="table runs-table">
+    <thead>
+      <tr>
+        <th>运行编号</th>
+        <th>测试套件</th>
+        <th>状态</th>
+        <th>用例</th>
+        <th>通过率</th>
+        <th>耗时</th>
+        <th>开始时间</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td><a class="run-id" href="/runs/{{ run.id }}">{{ run.id }}</a></td>
+        <td>
+          <span class="suite-name">{{ run.suite_name }}</span>
+          <small class="cell-sub">{{ run.trigger_type|trigger_label }}触发</small>
+          {% if run.system_name %}<small class="cell-sub">{{ run.system_name }} · {{ run.environment }}</small>{% endif %}
+        </td>
+        <td><span class="pill {{ run.status }}">{{ run.status|status_label }}</span></td>
+        <td>
+          {% if run.status == 'queued' %}
+          <span class="muted">—</span>
+          {% else %}
+          <span class="num">{{ run.passed }}<span class="muted"> / {{ run.total }}</span></span>
+          {% if run.failed %}<small class="cell-sub text-danger">失败 {{ run.failed }}</small>{% endif %}
+          {% if run.errors %}<small class="cell-sub text-danger">错误 {{ run.errors }}</small>{% endif %}
+          {% endif %}
+        </td>
+        <td>{% if run.pass_rate is not none %}<span class="num">{{ '%.1f'|format(run.pass_rate) }}%</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="nowrap">{{ run.duration_ms|duration }}</td>
+        <td class="nowrap muted">{{ run.created_at|localtime('%m-%d %H:%M:%S') }}</td>
+        <td class="row-actions">
+          <a href="/runs/{{ run.id }}">详情</a>
+          {% if run.report_path %}<a href="/runs/{{ run.id }}/report" target="_blank" rel="noopener">报告 ↗</a>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="table-empty">{{ empty_text }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

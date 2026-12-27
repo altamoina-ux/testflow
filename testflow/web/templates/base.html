@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TestFlow 控制台{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6f55'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/console.css">
+</head>
+<body>
+  {% set account_filter = {'system_id': selected_system.id} if selected_system else {} %}
+  {% if selected_account %}{% set account_filter = dict(account_filter, account_id=selected_account.id) %}{% endif %}
+  {% set accounts_url = '/accounts?' ~ (account_filter|urlencode) if account_filter else '/accounts' %}
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="TestFlow 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
+        </span>
+        <span class="brand-text"><strong>TestFlow</strong><small>自动化测试平台</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="/" class="{{ 'active' if active_nav == 'overview' else '' }}">
+          <span class="nav-num">01</span><span class="nav-label">质量总览</span>
+        </a>
+        <a href="/suites" class="{{ 'active' if active_nav == 'suites' else '' }}">
+          <span class="nav-num">02</span><span class="nav-label">测试套件</span>
+        </a>
+        <a href="/runs" class="{{ 'active' if active_nav == 'runs' else '' }}">
+          <span class="nav-num">03</span><span class="nav-label">执行记录</span>
+        </a>
+        <a href="/systems" class="{{ 'active' if active_nav == 'systems' else '' }}">
+          <span class="nav-num">04</span><span class="nav-label">被测系统</span>
+        </a>
+        <a href="{{ accounts_url }}" class="{{ 'active' if active_nav == 'accounts' else '' }}">
+          <span class="nav-num">05</span><span class="nav-label">测试账号</span>
+        </a>
+      </nav>
+      <div class="side-foot">
+        <div class="env-card">
+          <span class="dot {{ 'online' if demo_ok else 'offline' }}"></span>
+          <div>
+            <strong>示例被测系统</strong>
+            <small>TaskFlow · {{ '运行中' if demo_ok else '未启动' }}</small>
+          </div>
+        </div>
+        <a class="side-link" href="{{ demo_url }}" target="_blank" rel="noopener">打开 TaskFlow ↗</a>
+        <p class="side-version">TestFlow v{{ APP_VERSION }}<br>接口 · 性能 · UI · 单元</p>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-copy">
+          <p class="eyebrow">{% block eyebrow %}TESTFLOW CONSOLE{% endblock %}</p>
+          <h1>{% block page_title %}质量总览{% endblock %}</h1>
+          {% block page_lead %}{% endblock %}
+        </div>
+        <div class="topbar-actions">{% block actions %}{% endblock %}</div>
+      </header>
+      {% if target_systems is defined %}
+      <div class="target-toolbar"{% if selection_context %} data-selection-context{% endif %}{% if active_nav == 'accounts' %} data-account-context{% endif %}>
+        <label for="target-system">当前被测系统</label>
+        <select id="target-system" aria-label="选择被测系统">
+          <option value="">{{ '所有被测系统' if active_nav == 'accounts' else '请选择被测系统' }}</option>
+          {% for system in target_systems %}
+          <option value="{{ system.id }}"{% if selected_system and selected_system.id == system.id %} selected{% endif %}>{{ system.name }} · {{ system.environment }}</option>
+          {% endfor %}
+        </select>
+        <a href="/systems">管理配置 →</a>
+        {% if test_accounts or active_nav == 'accounts' %}
+        <label for="test-account">{{ '筛选账号' if active_nav == 'accounts' else '测试账号（可选）' }}</label>
+        <select id="test-account" aria-label="选择测试账号">
+          <option value="">{{ '所有账号' if active_nav == 'accounts' else '不使用账号' }}</option>
+          {% for account in test_accounts %}
+          {% set other_system = selected_system and (account.system_id or active_nav == 'accounts') and account.system_id != selected_system.id %}
+          <option value="{{ account.id }}" data-system-id="{{ account.system_id or '' }}"{% if selected_account and selected_account.id == account.id %} selected{% endif %}{% if other_system %} hidden disabled{% endif %}>{{ account.name }} · {{ account.username }}{% if not account.password_ready %}（缺少密码）{% endif %}</option>
+          {% endfor %}
+        </select>
+        {% if active_nav != 'accounts' %}
+        <a href="{{ accounts_url }}">管理账号 →</a>
+        {% endif %}
+        {% endif %}
+      </div>
+      {% endif %}
+      <div id="run-notice" class="notice" role="alert" hidden></div>
+      {% block content %}{% endblock %}
+      <footer class="footer">
+        <span>TestFlow v{{ APP_VERSION }} · 轻量级自动化测试平台</span>
+        <span>数据保存在本地 SQLite 与 artifacts 目录</span>
+      </footer>
+    </main>
+  </div>
+  <div id="idle-watch" data-active="{{ 1 if has_active else 0 }}" hidden></div>
+  <script src="/static/console.js" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

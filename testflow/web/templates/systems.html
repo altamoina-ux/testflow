@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block title %}被测系统 · TestFlow{% endblock %}
+{% block eyebrow %}SYSTEMS UNDER TEST · 目标系统配置{% endblock %}
+{% block page_title %}被测系统{% endblock %}
+{% block page_lead %}<p class="lead">配置目标地址，检查健康状态，再进入套件页运行测试。账号和测试模板可按需关联。</p>{% endblock %}
+
+{% block content %}
+<section class="panel section">
+    <div class="panel-head">
+    <div><p class="section-kicker">TARGET SYSTEM</p><h2 id="system-form-heading">新增被测系统</h2></div>
+    <span class="panel-note">配置保存在本地</span>
+  </div>
+  <form class="system-form" id="system-form">
+    <div class="form-field"><label for="system-name">系统名称</label><input id="system-name" name="name" required maxlength="80" placeholder="例如：订单中心"></div>
+    <div class="form-field"><label for="system-env">环境</label><input id="system-env" name="environment" value="测试环境" required maxlength="80" placeholder="例如：测试环境 / 预发布"></div>
+    <div class="form-field"><label for="system-url">目标地址</label><input id="system-url" name="base_url" type="url" required maxlength="500" placeholder="http://127.0.0.1:9000"></div>
+    <div class="form-field"><label for="system-health">健康检查路径</label><input id="system-health" name="health_path" value="/health" maxlength="200" placeholder="/health"></div>
+    <details class="system-advanced"><summary>高级设置 · 专用测试目录</summary><div class="form-field"><label for="system-suite-dir">测试目录（可选）</label><input id="system-suite-dir" name="suite_dir" maxlength="500" placeholder="例如：suites/order-system"><p class="form-help">目录下可按 unit、api、ui、perf 放置专用测试。留空时使用该系统已生成的测试模板。</p></div></details>
+    <div><button class="btn btn-primary" type="submit">保存被测系统</button></div>
+    <div><button class="btn btn-ghost" id="system-form-cancel" type="button" hidden>取消编辑</button></div>
+  </form>
+</section>
+
+<section class="section">
+  <div class="section-head"><div><p class="section-kicker">CONFIGURED TARGETS</p><h2>已配置系统</h2></div><span class="panel-note">{{ systems|length }} 个配置</span></div>
+  {% if systems %}
+  <div class="system-grid">
+    {% for system in systems %}
+    <article class="system-card" data-system-card="{{ system.id }}">
+      <div class="suite-card-top"><span class="pill {{ 'passed' if system.enabled else 'neutral' }}">{{ '已启用' if system.enabled else '已停用' }}</span><span class="panel-note">{{ system.environment }}</span></div>
+      <h3>{{ system.name }}</h3>
+      <p class="system-url"><code>{{ system.base_url }}</code></p>
+      <p class="system-probe" data-system-probe-result="{{ system.id }}">健康检查 {{ system.health_path }} · 尚未检测</p>
+      <div class="system-card-actions">
+        <a class="btn btn-primary btn-small" href="/suites?system_id={{ system.id }}">选择并测试</a>
+        <button class="btn btn-soft btn-small" type="button" data-probe-system="{{ system.id }}">检查连通性</button>
+        <button class="btn btn-ghost btn-small" type="button" data-edit-system='{{ system|tojson }}'>编辑</button>
+        <button class="btn btn-text btn-small" type="button" data-delete-system="{{ system.id }}">删除配置</button>
+      </div>
+      <details class="system-advanced system-card-advanced">
+        <summary>测试目录与模板</summary>
+        <p class="form-help">{% if system.suite_dir %}当前目录 {{ system.suite_dir }}{% else %}尚未生成系统专用测试模板{% endif %}</p>
+        <button class="btn btn-soft btn-small" type="button" data-scaffold-system="{{ system.id }}">生成 / 补全 API、UI、性能模板</button>
+      </details>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="panel empty-block"><strong>还没有被测系统配置</strong><p>先保存一个目标地址，之后可以在测试套件页或总览页顶部选择它运行测试。</p></div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("system-form");
+  const cancel = document.getElementById("system-form-cancel");
+  const submit = form.querySelector('[type="submit"]');
+  const heading = document.getElementById("system-form-heading");
+  function resetForm() {
+    form.reset();
+    form.dataset.systemId = "";
+    heading.textContent = "新增被测系统";
+    submit.textContent = "保存被测系统";
+    cancel.hidden = true;
+  }
+  if (cancel) cancel.addEventListener("click", resetForm);
+  if (form) form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const systemId = form.dataset.systemId;
+    const endpoint = systemId ? "/api/systems/" + encodeURIComponent(systemId) : "/api/systems";
+    try {
+      const response = await fetch(endpoint, {method: systemId ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || "保存失败");
+      window.location.reload();
+    } catch (error) { window.alert(error.message || "保存失败"); }
+  });
+  document.querySelectorAll("[data-edit-system]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const system = JSON.parse(button.dataset.editSystem);
+      form.dataset.systemId = system.id;
+      Object.keys(system).forEach(function (key) {
+        const field = form.elements.namedItem(key);
+        if (field) field.value = system[key] == null ? "" : system[key];
+      });
+      heading.textContent = "编辑被测系统";
+      submit.textContent = "保存修改";
+      cancel.hidden = false;
+      form.scrollIntoView({behavior: "smooth", block: "start"});
+    });
+  });
+  document.querySelectorAll("[data-probe-system]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      const result = document.querySelector('[data-system-probe-result="' + button.dataset.probeSystem + '"]');
+      button.disabled = true;
+      button.textContent = "检测中…";
+      if (result) result.textContent = "正在检查健康接口…";
+      try {
+        const response = await fetch("/api/systems/" + encodeURIComponent(button.dataset.probeSystem) + "/probe", {method: "POST"});
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "连通性检查失败");
+        if (result) result.textContent = payload.message + (payload.status_code ? " · HTTP " + payload.status_code : "");
+        if (result) result.classList.toggle("probe-ok", payload.ok);
+        if (result) result.classList.toggle("probe-failed", !payload.ok);
+      } catch (error) {
+        if (result) result.textContent = error.message || "连通性检查失败";
+        if (result) result.classList.add("probe-failed");
+      } finally {
+        button.disabled = false;
+        button.textContent = "重新检查";
+      }
+    });
+  });
+  document.querySelectorAll("[data-delete-system]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      if (!window.confirm("删除这个被测系统配置？历史运行记录不会删除。")) return;
+      const response = await fetch("/api/systems/" + encodeURIComponent(button.dataset.deleteSystem), {method: "DELETE"});
+      if (response.ok) window.location.reload(); else window.alert("删除失败");
+    });
+  });
+  document.querySelectorAll("[data-scaffold-system]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      button.disabled = true;
+      button.textContent = "生成中…";
+      try {
+        const response = await fetch("/api/systems/" + encodeURIComponent(button.dataset.scaffoldSystem) + "/scaffold", {method: "POST"});
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "模板生成失败");
+        window.alert("接入模板已准备好：" + payload.suite_dir);
+        window.location.reload();
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = "生成接入模板";
+        window.alert(error.message || "模板生成失败");
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

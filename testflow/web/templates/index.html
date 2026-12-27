@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "_macros.html" import run_table, perf_chart %}
+
+{% block title %}质量总览 · TestFlow{% endblock %}
+{% block eyebrow %}OVERVIEW · 质量总览{% endblock %}
+{% block page_title %}质量总览{% endblock %}
+{% block page_lead %}<p class="lead">查看各类测试的执行结果和通过率趋势。</p>{% endblock %}
+{% block actions %}
+<button class="btn btn-primary" type="button" data-run-suite="all" {% if has_active %}disabled{% endif %}>
+  <span class="btn-play" aria-hidden="true">▶</span>{{ '全部运行中…' if has_active else '全部运行' }}
+</button>
+{% endblock %}
+
+{% block content %}
+<section class="hero-panel">
+  <div class="hero-copy">
+    <p class="hero-kicker">TEST HEALTH <span class="hero-dot"></span> 实时质量快照</p>
+    {% if stats.pass_rate is not none %}
+    <h2 class="hero-title">最近 {{ stats.recent_runs }} 次执行，<br>用例通过率 <em>{{ '%.1f'|format(stats.pass_rate) }}%</em></h2>
+    <p class="hero-sub">
+      共执行 {{ stats.executed_cases }} 个用例 / 检查项，通过 {{ stats.passed_cases }} 个。
+      {% if stats.failed_runs %}有 {{ stats.failed_runs }} 次执行存在未通过项，建议查看下方最近执行定位问题。{% else %}最近执行全部通过，保持住。{% endif %}
+    </p>
+    {% else %}
+    <h2 class="hero-title">还没有测试结果，<br>从一次<em>「全部运行」</em>开始。</h2>
+    <p class="hero-sub">TestFlow 会自动启动示例被测系统 TaskFlow，依次执行单元测试、接口测试、UI 自动化测试与性能测试，并生成可视化报告。</p>
+    {% endif %}
+  </div>
+  <div class="hero-score">
+    <div class="score-ring" style="--pct: {{ stats.pass_rate if stats.pass_rate is not none else 0 }};">
+      <div class="score-ring-inner">
+        <strong>{% if stats.pass_rate is not none %}{{ '%.1f'|format(stats.pass_rate) }}<small>%</small>{% else %}—{% endif %}</strong>
+        <span>用例通过率</span>
+      </div>
+    </div>
+    <p class="score-hint">最近 {{ stats.recent_runs if stats.recent_runs else 20 }} 次已完成执行的用例通过率</p>
+  </div>
+</section>
+
+<section class="kpi-grid" aria-label="关键指标">
+  <article class="kpi-card">
+    <p class="kpi-label">累计执行</p>
+    <p class="kpi-value">{{ stats.total_runs }}<small> 次</small></p>
+    <p class="kpi-hint">包含全部套件与触发方式</p>
+  </article>
+  <article class="kpi-card">
+    <p class="kpi-label">进行中</p>
+    <p class="kpi-value">{{ stats.active }}<small> 个</small></p>
+    <p class="kpi-hint">{{ '测试执行中，页面将自动刷新' if stats.active else '当前没有排队或运行中的任务' }}</p>
+  </article>
+  <article class="kpi-card">
+    <p class="kpi-label">平均执行耗时</p>
+    <p class="kpi-value">{% if stats.avg_duration_ms is not none %}{{ stats.avg_duration_ms|duration }}{% else %}—{% endif %}</p>
+    <p class="kpi-hint">最近 {{ stats.recent_runs }} 次已完成执行</p>
+  </article>
+  <article class="kpi-card {{ 'kpi-warn' if stats.failed_runs else '' }}">
+    <p class="kpi-label">近 {{ stats.recent_runs if stats.recent_runs else 20 }} 次失败执行</p>
+    <p class="kpi-value">{{ stats.failed_runs }}<small> 次</small></p>
+    <p class="kpi-hint">{{ '查看最近执行定位未通过项' if stats.failed_runs else '没有失败的执行记录' }}</p>
+  </article>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div><p class="section-kicker">TEST SUITES</p><h2>测试套件</h2></div>
+    <a class="section-link" href="/suites">查看套件说明 →</a>
+  </div>
+  <div class="suites-grid">
+    {% for suite in builtin_suites %}
+    {% set run = latest.get(suite.key) %}
+    <article class="suite-card" style="--suite-accent: {{ suite.accent }};">
+      <div class="suite-card-top">
+        <span class="suite-code">{{ suite.category|upper }}</span>
+        {% if run %}<span class="pill {{ run.status }}">{{ run.status|status_label }}</span>{% else %}<span class="pill neutral">未运行</span>{% endif %}
+      </div>
+      <h3>{{ suite.name }}</h3>
+      <p class="suite-tagline">{{ suite.tagline }}</p>
+      <div class="suite-card-meta">
+        {% if run %}
+        <span class="suite-stat"><strong>{{ run.passed }}</strong> / {{ run.total }} 通过</span>
+        <span class="suite-stat">{{ run.duration_ms|duration }}</span>
+        {% else %}
+        <span class="suite-stat muted">尚无执行记录</span>
+        {% endif %}
+      </div>
+      <div class="suite-card-foot">
+        <button class="btn btn-soft btn-small" type="button" data-run-suite="{{ suite.key }}" {% if has_active %}disabled{% endif %}>{{ '运行中…' if has_active else '运行' }}</button>
+        {% if run %}<a class="suite-link" href="/runs/{{ run.id }}">最近详情 →</a>{% else %}<a class="suite-link" href="/suites#{{ suite.key }}">了解更多 →</a>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div><p class="section-kicker">RECENT RUNS</p><h2>最近执行</h2></div>
+    <a class="section-link" href="/runs">查看全部记录 →</a>
+  </div>
+  <div class="panel panel-flush">
+    {{ run_table(recent, '还没有执行记录。点击右上角「全部运行」开始第一次测试。') }}
+  </div>
+</section>
+
+<section class="overview-bottom">
+  <article class="panel trend-panel">
+    <div class="panel-head">
+      <div><p class="section-kicker">TREND</p><h2>用例通过率趋势</h2></div>
+      <span class="panel-note">最近 {{ trend_runs }} 次已完成执行</span>
+    </div>
+    {% if trend.has_data %}
+      {{ perf_chart(trend, '用例通过率（%）', '按执行时间从早到晚；每个点是一轮执行的用例通过率') }}
+    {% else %}
+      <div class="chart-placeholder">
+        <strong>暂无趋势数据</strong>
+        <p>执行一次测试后，这里会出现通过率随运行变化的折线图。</p>
+      </div>
+    {% endif %}
+  </article>
+  <article class="panel tips-panel">
+    <div class="panel-head"><div><p class="section-kicker">QUICK START</p><h2>使用提示</h2></div></div>
+    <ol class="tips-list">
+      <li>
+        <span class="tip-num">01</span>
+        <div><strong>一键运行全部套件</strong><p>点击右上角「全部运行」，平台会依次执行四类测试。</p></div>
+      </li>
+      <li>
+        <span class="tip-num">02</span>
+        <div><strong>查看详情与报告</strong><p>每次执行都有独立报告、JUnit XML、执行日志和性能明细，可离线归档与分享。</p></div>
+      </li>
+      <li>
+        <span class="tip-num">03</span>
+        <div><strong>接入自己的被测系统</strong><p>设置 <code>TESTFLOW_BASE_URL</code> 即可指向已有实例；新增用例只需往 suites 目录添加测试文件。</p></div>
+      </li>
+    </ol>
+  </article>
+</section>
+{% endblock %}

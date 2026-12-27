@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}页面不存在 · TestFlow{% endblock %}
+{% block eyebrow %}404 · NOT FOUND{% endblock %}
+{% block page_title %}页面走丢了{% endblock %}
+{% block content %}
+<section class="panel not-found">
+  <p class="not-found-code">404</p>
+  <h2>没有找到这个页面</h2>
+  <p class="not-found-detail">{{ detail }}</p>
+  <div class="not-found-actions">
+    <a class="btn btn-primary" href="/">返回总览</a>
+    <a class="btn btn-ghost" href="/suites">查看测试套件</a>
+  </div>
+</section>
+{% endblock %}

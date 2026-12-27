@@ -1,0 +1,79 @@
+# TestFlow 性能场景：对示例被测系统 TaskFlow 的接口做并发压测。
+# 运行方式：`python -m testflow run perf`（自动拉起独立实例），
+# 或设置 TESTFLOW_BASE_URL 指向已有实例后 `python -m testflow run perf`。
+# 占位符：{uuid}（32位）/{uuid:8}/{seq}/{rand_int:1-9999} —— 每次请求前渲染，保证写入数据唯一。
+# 阈值是“可移植的演示基线”，故意留出笔记本/杀毒软件/后台任务带来的抖动余量；
+# 请在目标机器上采几次基线后，按自己的 SLA 收紧；它们不是硬件性能验收承诺。
+scenarios:
+  - id: task-list-read
+    name: 任务列表读取
+    description: 只读基线：高并发读取任务列表与按状态筛选，检查吞吐、延迟与错误率。
+    warmup_seconds: 2
+    duration_seconds: 8
+    concurrency: 20
+    request_timeout_seconds: 5
+    thresholds:
+      error_rate_pct: 0
+      p95_ms: 500
+      p99_ms: 800
+      min_rps: 20
+    steps:
+      - name: 读取任务列表
+        method: GET
+        path: /api/tasks
+        weight: 7
+        expect_status: [200]
+      - name: 按状态筛选进行中任务
+        method: GET
+        path: /api/tasks
+        params:
+          status: doing
+        weight: 3
+        expect_status: [200]
+
+  - id: task-write-mix
+    name: 任务写入与查询混合
+    description: 并发写入场景：创建不同优先级的任务并穿插列表读取与筛选，验证并发写入下的吞吐与稳定性。注意：压测创建的任务会留在被测库中（TestFlow 自带实例为一次性数据库）。
+    warmup_seconds: 1
+    duration_seconds: 8
+    concurrency: 6
+    request_timeout_seconds: 5
+    think_time_ms: [10, 30]
+    thresholds:
+      error_rate_pct: 1
+      p95_ms: 800
+      min_rps: 5
+    steps:
+      - name: 创建普通任务
+        method: POST
+        path: /api/tasks
+        weight: 4
+        expect_status: [201]
+        json:
+          title: "压测任务 {uuid:10}"
+          description: "由 TestFlow 性能场景自动创建"
+          priority: medium
+          tag: "perf"
+      - name: 读取任务列表
+        method: GET
+        path: /api/tasks
+        weight: 3
+        expect_status: [200]
+      - name: 按状态筛选进行中任务
+        method: GET
+        path: /api/tasks
+        params:
+          status: doing
+        weight: 2
+        expect_status: [200]
+      - name: 创建高优先级任务
+        method: POST
+        path: /api/tasks
+        weight: 1
+        expect_status: [201]
+        json:
+          title: "高优压测任务 {seq}"
+          description: "验证多字段写入路径"
+          priority: high
+          status: doing
+          tag: "perf-heavy"

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}测试账号 · TestFlow{% endblock %}
+{% block eyebrow %}TEST ACCOUNTS · 多系统身份配置{% endblock %}
+{% block page_title %}测试账号{% endblock %}
+{% block page_lead %}<p class="lead">保存不同被测系统的测试身份，运行接口、UI 或真实系统测试时可以选择账号。密码在本机加密保存。</p>{% endblock %}
+
+{% block content %}
+<section class="panel section">
+  <div class="panel-head"><div><p class="section-kicker">ADD ACCOUNT</p><h2>添加测试账号</h2></div></div>
+  <form class="system-form" id="test-account-form">
+    <div class="form-field"><label for="account-name">显示名称</label><input id="account-name" name="name" required maxlength="80" placeholder="例如：测试操作员"></div>
+    <div class="form-field"><label for="account-username">登录账号</label><input id="account-username" name="username" required maxlength="120" placeholder="填写被测系统用户名"></div>
+    <div class="form-field"><label for="account-role">角色 ID</label><input id="account-role" name="role_id" value="1" required maxlength="40"></div>
+    <div class="form-field"><label for="account-system">关联被测系统</label><select id="account-system" name="system_id"><option value="">通用账号</option>{% for system in systems %}<option value="{{ system.id }}"{% if selected_system and selected_system.id == system.id %} selected{% endif %}>{{ system.name }} · {{ system.environment }}</option>{% endfor %}</select><p class="form-help">关联系统后，运行时会自动使用该系统地址。</p></div>
+    <div class="form-field"><label for="account-password">密码</label><input id="account-password" name="password" type="password" autocomplete="new-password" maxlength="256" placeholder="可选，保存后本机加密存储"><p class="form-help">密码由 Windows DPAPI 按当前用户加密后保存，不会返回到页面或运行报告。</p></div>
+    <div class="form-field"><label for="account-password-env">备用密码环境变量名</label><input id="account-password-env" name="password_env_var" value="TESTFLOW_ACCOUNT_PASSWORD" required maxlength="80" pattern="[A-Z_][A-Z0-9_]*"><p class="form-help">未填写密码时，运行会从此环境变量读取。</p></div>
+    <div><button class="btn btn-primary" type="submit">保存账号配置</button></div>
+  </form>
+</section>
+
+<section class="section" id="configured-accounts">
+  <div class="section-head">
+    <div><h2>已配置账号{% if selected_system %} · {{ selected_system.name }}{% endif %}</h2></div>
+    <span class="panel-note">{{ accounts|length }} 个账号</span>
+  </div>
+  {% if accounts %}
+  <div class="system-grid">
+    {% for account in accounts %}
+    <article class="system-card{{ ' is-selected' if selected_account and account.id == selected_account.id else '' }}" data-test-account-card="{{ account.id }}">
+      <div class="suite-card-top"><span class="pill {{ 'passed' if account.enabled else 'neutral' }}">{{ '已启用' if account.enabled else '已停用' }}</span><span class="panel-note">角色 {{ account.role_id }}</span></div>
+      <h3>{{ account.name }}</h3>
+      <p class="system-url"><code>{{ account.username }}</code></p>
+      <div class="system-meta"><span>{% if account.system_id %}{{ system_names.get(account.system_id, '关联系统') }}{% else %}通用账号{% endif %}</span><span class="pill {{ 'passed' if account.password_ready else 'error' }}">{{ '密码已配置' if account.password_ready else '缺少密码' }}</span></div>
+      <div class="system-card-actions">
+        <button class="btn btn-soft btn-small" type="button" data-toggle-account="{{ account.id }}" data-enabled="{{ 1 if account.enabled else 0 }}">{{ '停用账号' if account.enabled else '重新启用' }}</button>
+        <button class="btn btn-text btn-small" type="button" data-delete-test-account="{{ account.id }}">删除配置</button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="panel empty-block"><strong>{{ '当前系统还没有测试账号' if selected_system else '还没有测试账号配置' }}</strong><p>可使用上方表单添加账号。</p></div>
+  {% endif %}
+</section>
+
+<section class="panel section">
+  <div class="panel-head"><div><p class="section-kicker">PASSWORD SETUP</p><h2>设置账号密码</h2></div></div>
+  <p class="form-help">账号卡片会显示密码是否已保存或环境变量是否就绪。需要使用环境变量时，在启动 TestFlow 的 PowerShell 窗口中设置并重启控制台。例如：</p>
+  <pre class="case-message">$env:TESTFLOW_ACCOUNT_PASSWORD = "测试账号密码"
+scripts\start.bat</pre>
+  <p class="form-help">接口和 UI 用例可读取所选账号的用户名、角色和密码，并按被测系统的登录流程进行验证。</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("test-account-form");
+  if (form) form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const response = await fetch("/api/accounts", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))});
+    const result = await response.json();
+    if (!response.ok) { window.alert(result.detail || "保存失败"); return; }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("system_id");
+    if (result.system_id) url.searchParams.set("system_id", result.system_id);
+    url.searchParams.set("account_id", result.id);
+    window.location.assign(url.href);
+  });
+  document.querySelectorAll("[data-delete-test-account]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      if (!window.confirm("删除这个测试账号配置？历史运行记录不会删除。")) return;
+      const response = await fetch("/api/accounts/" + encodeURIComponent(button.dataset.deleteTestAccount), {method: "DELETE"});
+      if (!response.ok) { window.alert("删除失败"); return; }
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("account_id") === button.dataset.deleteTestAccount) {
+        url.searchParams.delete("account_id");
+      }
+      window.location.assign(url.href);
+    });
+  });
+  document.querySelectorAll("[data-toggle-account]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      const enabled = button.dataset.enabled !== "1";
+      const response = await fetch("/api/accounts/" + encodeURIComponent(button.dataset.toggleAccount) + "/status", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({enabled: enabled})
+      });
+      if (!response.ok) { window.alert("账号状态更新失败"); return; }
+      const url = new URL(window.location.href);
+      if (!enabled && url.searchParams.get("account_id") === button.dataset.toggleAccount) url.searchParams.delete("account_id");
+      window.location.assign(url.href);
+    });
+  });
+})();
+</script>
+{% endblock %}
