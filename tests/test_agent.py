@@ -58,6 +58,8 @@ def test_agent_page_and_capabilities(tmp_path):
         assert page.status_code == 200
         for needle in ("测试智能体", "测试助手", "检查连通性", "生成测试模板", "运行接口测试"):
             assert needle in page.text
+        assert 'id="target-system"' not in page.text
+        assert 'id="agent-system"' in page.text and 'id="agent-account"' in page.text
 
 
 def test_agent_analyzes_failed_run(tmp_path):

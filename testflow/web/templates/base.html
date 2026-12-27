@@ -60,7 +60,7 @@
         </div>
         <div class="topbar-actions">{% block actions %}{% endblock %}</div>
       </header>
-      {% if target_systems is defined %}
+      {% if target_systems is defined and active_nav != 'agent' %}
       <div class="target-toolbar"{% if selection_context %} data-selection-context{% endif %}{% if active_nav == 'accounts' %} data-account-context{% endif %}>
         <label for="target-system">当前被测系统</label>
         <select id="target-system" aria-label="选择被测系统">
