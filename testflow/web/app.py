@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import __version__, config
 from ..charts import line_chart, perf_charts
+from ..agent import AgentEngine
 from ..db import Store, default_store
 from ..demo_manager import DemoAppManager
 from ..reporting import FILTERS, STATIC_DIR, TEMPLATE_DIR
@@ -62,6 +63,12 @@ class TestAccountStatusRequest(BaseModel):
     enabled: bool
 
 
+class AgentChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+    system_id: str | None = Field(default=None, max_length=80)
+    account_id: str | None = Field(default=None, max_length=80)
+
+
 def public_test_account(account: dict[str, Any]) -> dict[str, Any]:
     item = dict(account)
     encrypted = item.pop("password_encrypted", None)
@@ -99,6 +106,7 @@ def read_log_excerpt(run_dir: Path, limit: int = LOG_EXCERPT_LIMIT) -> tuple[str
 def create_app(store: Store | None = None, start_demo: bool = True) -> FastAPI:
     store = store or default_store()
     store.init()
+    agent = AgentEngine(store)
     demo = None
     if start_demo:
         demo = DemoAppManager(
@@ -171,6 +179,7 @@ def create_app(store: Store | None = None, start_demo: bool = True) -> FastAPI:
                 public_test_account(account)
                 for account in store.list_test_accounts(enabled_only=True)
             ],
+            "agent_enabled": True,
             "generated_at": local_dt(now_iso()),
         }
         if context:
@@ -257,6 +266,15 @@ def create_app(store: Store | None = None, start_demo: bool = True) -> FastAPI:
             "accounts": accounts,
             "systems": systems,
             "system_names": {item["id"]: item["name"] for item in systems},
+        })
+
+    @app.get("/agent", response_class=HTMLResponse)
+    def agent_page(request: Request):
+        return render(request, "agent.html", {
+            "active_nav": "agent",
+            "agent_systems": store.list_systems(enabled_only=True),
+            "agent_accounts": store.list_test_accounts(enabled_only=True),
+            "agent_tasks": store.list_agent_tasks(limit=8),
         })
 
     @app.get("/runs", response_class=HTMLResponse)
@@ -496,6 +514,17 @@ def create_app(store: Store | None = None, start_demo: bool = True) -> FastAPI:
             raise HTTPException(status_code=404, detail="测试账号配置不存在")
         store.update_test_account(account_id, enabled=payload.enabled)
         return public_test_account(store.get_test_account(account_id))
+
+    @app.post("/api/agent/chat")
+    def api_agent_chat(payload: AgentChatRequest):
+        return agent.respond(payload.message.strip(), payload.system_id, payload.account_id)
+
+    @app.get("/api/agent/tasks/{task_id}")
+    def api_agent_task(task_id: str):
+        task = store.get_agent_task(task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="智能体任务不存在")
+        return task
 
     @app.get("/api/runs/{run_id}")
     def api_get_run(run_id: str):

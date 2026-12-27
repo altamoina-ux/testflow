@@ -87,6 +87,22 @@ CREATE TABLE IF NOT EXISTS erp_accounts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_systems_enabled ON systems(enabled);
+
+CREATE TABLE IF NOT EXISTS agent_tasks (
+    id TEXT PRIMARY KEY,
+    request_text TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    action TEXT NOT NULL DEFAULT 'answer',
+    system_id TEXT,
+    account_id TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT,
+    result_json TEXT,
+    error_message TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_tasks_created ON agent_tasks(created_at);
 """
 
 RUN_COLUMNS = (
@@ -443,6 +459,64 @@ class Store:
 
     def delete_test_account(self, account_id: str) -> bool:
         return self.delete_erp_account(account_id)
+
+    # -------------------------------------------------------------- agent
+    def create_agent_task(self, data: dict[str, Any]) -> None:
+        record = {
+            "id": data.get("id"),
+            "request_text": data.get("request_text") or "",
+            "status": data.get("status") or "queued",
+            "action": data.get("action") or "answer",
+            "system_id": data.get("system_id"),
+            "account_id": data.get("account_id"),
+            "created_at": data.get("created_at") or now_iso(),
+            "started_at": data.get("started_at"),
+            "finished_at": data.get("finished_at"),
+            "result_json": json.dumps(data.get("result"), ensure_ascii=False)
+            if data.get("result") is not None else None,
+            "error_message": data.get("error_message"),
+        }
+        if not record["id"]:
+            raise ValueError("create_agent_task 需要 id")
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO agent_tasks (id, request_text, status, action, system_id, account_id, created_at, "
+                "started_at, finished_at, result_json, error_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                tuple(record.values()),
+            )
+
+    def update_agent_task(self, task_id: str, **fields: Any) -> None:
+        if "result" in fields and "result_json" not in fields:
+            fields["result_json"] = json.dumps(fields.pop("result"), ensure_ascii=False)
+        allowed = {
+            "status", "action", "system_id", "account_id", "started_at", "finished_at",
+            "result_json", "error_message",
+        }
+        clean = {key: value for key, value in fields.items() if key in allowed}
+        if not clean:
+            return
+        assignments = ", ".join(f"{key} = ?" for key in clean)
+        with self._conn() as conn:
+            conn.execute(f"UPDATE agent_tasks SET {assignments} WHERE id = ?", [*clean.values(), task_id])
+
+    def get_agent_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM agent_tasks WHERE id = ?", (task_id,)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        try:
+            item["result"] = json.loads(item["result_json"]) if item.get("result_json") else None
+        except (TypeError, ValueError):
+            item["result"] = None
+        return item
+
+    def list_agent_tasks(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM agent_tasks ORDER BY created_at DESC, rowid DESC LIMIT ?", (int(limit),)
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def update_erp_account_password(self, account_id: str, password_encrypted: str) -> None:
         with self._conn() as conn:
