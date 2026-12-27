@@ -31,6 +31,11 @@ def new_erp_account_id() -> str:
     return "A" + local.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
 
 
+def new_agent_task_id() -> str:
+    local = datetime.now(ZoneInfo(config.TIMEZONE))
+    return "T" + local.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+
+
 def local_dt(value: Any, fmt: str = "%Y-%m-%d %H:%M:%S") -> str:
     if not value:
         return "—"

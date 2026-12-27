@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}测试智能体 · TestFlow{% endblock %}
+{% block eyebrow %}TEST AGENT · 测试规划与执行助手{% endblock %}
+{% block page_title %}测试智能体{% endblock %}
+{% block page_lead %}<p class="lead">用自然语言检查目标系统、生成测试模板、运行套件并查看历史结果。当前版本使用本地规则引擎，选择系统后即可使用。</p>{% endblock %}
+
+{% block content %}
+<section class="agent-layout">
+  <article class="panel agent-chat-panel">
+    <div class="panel-head">
+      <div><p class="section-kicker">ASSISTANT</p><h2>测试助手</h2></div>
+      <span class="pill passed">本地可用</span>
+    </div>
+    <div class="agent-context-form">
+      <label>被测系统
+        <select id="agent-system">
+          <option value="">请选择系统</option>
+          {% for system in agent_systems %}<option value="{{ system.id }}">{{ system.name }} · {{ system.environment }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>测试账号
+        <select id="agent-account">
+          <option value="">不指定账号</option>
+          {% for account in agent_accounts %}<option value="{{ account.id }}" data-system-id="{{ account.system_id or '' }}">{{ account.name }} · {{ account.username }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div id="agent-messages" class="agent-messages">
+      <div class="agent-message agent-message-assistant"><strong>测试智能体</strong><p>可以帮你检查连通性、生成测试模板、运行测试和查看最近结果。试试输入“检查当前系统连通性”。</p></div>
+    </div>
+    <form id="agent-form" class="agent-input-row">
+      <textarea id="agent-input" rows="3" maxlength="2000" placeholder="例如：运行当前系统的接口测试"></textarea>
+      <button class="btn btn-primary" type="submit">发送</button>
+    </form>
+    <div class="agent-examples">
+      <button type="button" data-agent-example="检查当前系统连通性">检查连通性</button>
+      <button type="button" data-agent-example="生成当前系统的测试模板">生成测试模板</button>
+      <button type="button" data-agent-example="查看最近测试结果">查看最近结果</button>
+      <button type="button" data-agent-example="运行接口测试">运行接口测试</button>
+    </div>
+  </article>
+
+  <aside class="panel agent-side-panel">
+    <div class="panel-head"><div><p class="section-kicker">CAPABILITIES</p><h2>当前能力</h2></div></div>
+    <ul class="feature-list">
+      <li>识别被测系统和测试账号</li>
+      <li>检查健康接口是否可用</li>
+      <li>生成 API、UI、性能测试模板</li>
+      <li>提交接口、UI、性能和 ERP 示例测试</li>
+      <li>查看最近执行记录</li>
+    </ul>
+    <div class="agent-note"><strong>执行边界</strong><p>智能体通过 TestFlow 工具执行操作，账号密码不会进入对话内容。写入目标系统的业务操作仍由测试套件自身控制。</p></div>
+    <div class="panel-head agent-history-head"><div><p class="section-kicker">RECENT TASKS</p><h2>最近任务</h2></div></div>
+    <div class="agent-task-list">
+      {% for task in agent_tasks %}
+      <div class="agent-task-item"><span class="pill {{ 'passed' if task.status == 'completed' else 'error' if task.status == 'error' else 'running' }}">{{ '完成' if task.status == 'completed' else '错误' if task.status == 'error' else '处理中' }}</span><span>{{ task.request_text|truncate(42) }}</span></div>
+      {% else %}<p class="muted">还没有智能体任务。</p>{% endfor %}
+    </div>
+  </aside>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById('agent-form');
+  const input = document.getElementById('agent-input');
+  const messages = document.getElementById('agent-messages');
+  const system = document.getElementById('agent-system');
+  const account = document.getElementById('agent-account');
+  function append(role, text) {
+    const box = document.createElement('div');
+    box.className = 'agent-message agent-message-' + role;
+    const strong = document.createElement('strong');
+    strong.textContent = role === 'user' ? '你' : '测试智能体';
+    const p = document.createElement('p');
+    p.textContent = text;
+    box.appendChild(strong); box.appendChild(p); messages.appendChild(box); messages.scrollTop = messages.scrollHeight;
+  }
+  async function send(message) {
+    if (!message.trim()) return;
+    append('user', message);
+    input.value = '';
+    try {
+      const response = await fetch('/api/agent/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, system_id:system.value || null, account_id:account.value || null})});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '请求失败');
+      append('assistant', data.message || '任务已处理。');
+      if (data.result && data.result.redirect) {
+        const link = document.createElement('a'); link.href = data.result.redirect; link.textContent = '打开运行详情 →'; link.className = 'agent-result-link'; messages.lastElementChild.appendChild(link);
+      }
+    } catch (error) { append('assistant', error.message || '智能体请求失败'); }
+  }
+  form.addEventListener('submit', function (event) { event.preventDefault(); send(input.value); });
+  document.querySelectorAll('[data-agent-example]').forEach(function (button) { button.addEventListener('click', function () { input.value = button.dataset.agentExample; input.focus(); }); });
+})();
+</script>
+{% endblock %}
